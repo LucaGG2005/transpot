@@ -139,8 +139,34 @@ footer{padding:20px 0 40px;font-size:14px;color:var(--soft)}footer a{color:inher
   <p>Transport DB ist ein privates, nicht kommerzielles Hobbyprojekt von YunusEmre Gül.</p>
   <p>Die App ist kein Angebot der Deutschen Bahn oder der ÜSTRA und steht mit ihnen in keiner Verbindung. Alle Zeiten ohne Gewähr.</p>
 </dialog>
-<section id="book"><div class="w"><h2>Fotobuch</h2><p id="bookT" class="hint"></p><ul id="log"></ul></div></section>
-<footer><div class="w">Fahrplan- und Echtzeitdaten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Quellen</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>. Ohne Gewähr. <span id="upd"></span></div></footer>
+<style>
+#book,#log li{display:block;margin:0;border:0;background:none}#log li{padding:0}
+#book[hidden]{display:none!important}
+.bk #note,.bk .find,.bk #favs,.bk .st,.bk #next,.bk #sun,.bk .ctl,.bk main{display:none}
+#book{padding:20px 0}#book h1{font-size:34px}
+#cats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0 18px}
+#cats button{border:2px solid var(--ink);border-radius:8px;background:none;font-weight:700;font-size:17px;min-height:52px;padding:0 6px}
+#cats button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+@media(min-width:620px){#cats{grid-template-columns:repeat(4,1fr)}}
+.add{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 6px}.add button{flex:1 1 150px;min-height:50px;border-radius:6px;font-weight:700;font-size:17px;padding:0 12px;border:2px solid var(--red);background:none}.add #bNew{background:var(--red);color:#fff}
+#log{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:26px}
+@media(min-width:620px){#log{grid-template-columns:1fr 1fr}}
+#log figure{margin:0}#log .pic{display:block;width:100%;aspect-ratio:3/2;object-fit:cover;border-radius:8px;background:var(--fill)}
+#log .no{display:grid;place-items:center;color:var(--soft);text-align:center;padding:16px}
+#log figcaption{font-size:14px;color:var(--soft);margin-top:4px;overflow-wrap:anywhere}#log figcaption a{color:inherit}
+#log label{display:block;font-size:14px;color:var(--soft);margin-top:8px}
+#log input{display:block;width:100%;height:44px;border:1.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:0 10px;font-size:17px;font-weight:600}
+#log .row2 button{font-size:15px}
+.web{background:var(--fill);border-radius:8px;padding:4px 12px 12px;margin-top:12px}.web p{margin-top:8px}
+.thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}.thumbs button{border:3px solid transparent;border-radius:6px;padding:0;background:none;overflow:hidden}.thumbs button[aria-pressed=true]{border-color:var(--red)}.thumbs img{display:block;width:100%;aspect-ratio:3/2;object-fit:cover}
+</style>
+<section id="book" hidden><div class="w"><h1>Fotobuch</h1><div id="cats" role="group" aria-label="Bereich"></div>
+<h2 id="catT"></h2><p id="bookT" class="hint"></p>
+<div class="add"><button id="bNew">Foto hinzufügen</button><button id="bWeb">Bild aus dem Internet</button></div><p id="bookMsg" class="hint" role="status"></p>
+<input type="file" id="file" accept="image/*" hidden><ul id="log"></ul>
+<p class="hint" style="margin-top:22px">Deine Fotos bleiben nur in diesem Browser. Behalte die Originale in deiner Foto-App, denn beim Löschen der Browserdaten sind sie hier weg.</p>
+<div class="row2"><button id="bBack" class="quiet">Zurück zu den Abfahrten</button></div></div></section>
+<footer><div class="w">Fahrplan- und Echtzeitdaten: <a href="https://transitous.org/sources/" target="_blank" rel="noopener">Transitous und Quellen</a>, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>. Bilder aus dem Internet: <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a>. Ohne Gewähr. <span id="upd"></span></div></footer>
 
 <script>
 {
@@ -358,10 +384,124 @@ function showRecent(){
   h.hidden=false;
 }
 function setStation(s){st=s;save('station',s);remember();rows=[];cursor='';updated=0;$('q').value='';$('hits').hidden=true;$('q').blur();head();draw();fetchRows();toStation();if(view==='map'){info();moved(0)}}
+// ---------- Fotobuch ----------
+const CATS=[['bhf','Bahnhöfe'],['bus','Busspotter'],['bahn','Bahnspotter'],['fly','Planespotter']];
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7), catOf=m=>/^(bus|fern)$/.test(m)?'bus':'bahn';
+for(const b of book){b.id||=newId();b.c||=/^(Bus|Fernbus|Flix)/i.test(b.l)?'bus':'bahn'}
+let cat=load('cat','bhf'), web=null, webNo=0, fileFor='';
+const dbP=()=>new Promise((ok,no)=>{const q=indexedDB.open('transport-db',1);q.onupgradeneeded=()=>q.result.createObjectStore('fotos');q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+let db0=null;const fotos=async(w,f)=>{const d=await(db0||=dbP());return new Promise((ok,no)=>{const t=d.transaction('fotos',w?'readwrite':'readonly'),q=f(t.objectStore('fotos'));t.oncomplete=()=>ok(q.result);t.onerror=t.onabort=()=>no(t.error)})};
+const urls=new Map();
+async function ownUrl(id){if(!urls.has(id)){const a=await fotos(false,o=>o.get(id));if(!a)return'';urls.set(id,URL.createObjectURL(new Blob([a],{type:'image/jpeg'})))}return urls.get(id)}
+const okUrl=u=>/^https:\/\/([a-z]+\.)?(wikimedia|wikipedia|creativecommons)\.org\//.test(u||'')?u:'';
+const credit=w=>`Bild aus dem Internet: ${esc(w.by||'Unbekannt')}, ${okUrl(w.lu)?`<a href="${esc(w.lu)}" target="_blank" rel="noopener">${esc(w.li)}</a>`:esc(w.li)}, <a href="${esc(okUrl(w.pg))}" target="_blank" rel="noopener">Wikimedia Commons</a>`;
+const bMsg=t=>$('bookMsg').textContent=t||'';
 function drawBook(){
-  $('bookT').textContent=book.length?book.length+(book.length===1?' Sichtung':' Sichtungen')+', gespeichert nur auf diesem Gerät.':'Tippe bei einer Fahrt auf „Foto“, dann steht sie hier mit Ort und Uhrzeit.';
-  $('log').innerHTML=book.map((b,i)=>`<li><span><strong>${esc(b.l)}</strong> ${esc(b.d)}<br><span class="m">${esc(b.s)}, ${esc(b.t)}</span></span><button data-b="${i}">Löschen</button></li>`).join('');
+  const C=CATS.find(c=>c[0]===cat)||CATS[0],L=book.filter(b=>b.c===C[0]);
+  $('cats').innerHTML=CATS.map(c=>`<button data-c="${c[0]}" aria-pressed="${c===C}">${c[1]}</button>`).join('');
+  $('catT').textContent=C[1];
+  $('bookT').textContent=L.length?L.length+(L.length===1?' Eintrag':' Einträge'):{bhf:'Noch leer. Füge dein erstes Foto von einem Bahnhof hinzu.',bus:'Noch leer. Füge ein Foto hinzu oder tippe in der Liste bei einem Bus auf „Foto“.',bahn:'Noch leer. Füge ein Foto hinzu oder tippe in der Liste bei einer Bahn auf „Foto“.',fly:'Noch leer. Füge dein erstes Foto von einem Flugzeug hinzu.'}[C[0]];
+  $('log').innerHTML=L.map(b=>{
+    const w=b.w&&okUrl(b.w.src)&&b.use!=='own'?b.w:null;
+    return `<li data-id="${b.id}"><figure>${w?`<img class="pic" src="${esc(w.src)}" alt="${esc(b.l)}">`:b.ph?`<img class="pic" data-own="${b.id}" alt="${esc(b.l)}">`:'<div class="pic no">Noch kein Foto</div>'}<figcaption>${w?credit(w):b.ph?'Dein eigenes Foto':''}</figcaption></figure>
+    <label>${{bhf:'Welcher Bahnhof?',bus:'Welcher Bus?',bahn:'Welche Bahn?',fly:'Welches Flugzeug?'}[b.c]}<input data-k="l" value="${esc(b.l)}" autocomplete="off"></label>${b.c==='bhf'?'':`<label>Wo?<input data-k="s" value="${esc(b.s)}" autocomplete="off"></label>`}
+    <p class="m" style="margin-top:6px">${esc([b.d,b.t].filter(Boolean).join(' · '))}</p>
+    ${web?.id===b.id?webHtml(b):''}
+    <div class="row2">${web?.id===b.id?'':`<button data-a="web">${b.w?'Anderes Bild aus dem Internet':'Schönes Bild aus dem Internet'}</button>`}${b.ph&&b.w?`<button data-a="swap">${w?'Mein Foto zeigen':'Internet-Bild zeigen'}</button>`:''}<button data-a="own">${b.ph?'Mein Foto austauschen':'Eigenes Foto'}</button><button data-a="del">Löschen</button></div></li>`}).join('');
+  for(const im of $('log').querySelectorAll('[data-own]'))ownUrl(im.dataset.own).then(u=>{if(u)im.src=u;else im.alt='Das Foto ist nicht mehr gespeichert.'}).catch(()=>{});
 }
+function webHtml(b){
+  return `<div class="web"><label>Wonach suchen?<input id="wq" type="search" enterkeyhint="search" value="${esc(web.q)}" autocomplete="off"></label><div class="row2"><button data-a="find">Suchen</button><button data-a="done">Fertig</button></div><p role="status">${esc(web.msg)}</p>
+  ${web.list.length?`<div class="thumbs">${web.list.map((x,i)=>`<button data-w="${i}" aria-pressed="${b.use!=='own'&&b.w?.src===x.src}" aria-label="Bild ${i+1} nehmen"><img src="${esc(x.th)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>`;
+}
+// Vorschlag, wonach gesucht wird: Linien-Nummern gibt es in vielen Städten, deshalb lieber Art und Stadt
+function guess(b){
+  const city=(b.s||'').split(/[\s,\/-]/)[0];
+  if(b.c==='bhf')return (/bahnhof|\bhbf\b|\bbf\b/i.test(b.l)?'':'Bahnhof ')+b.l.replace(/\bhbf\b/i,'Hauptbahnhof').replace(/\bbf\b\.?/i,'Bahnhof');
+  if(b.c==='bus')return /^(bus|fernbus)?\s*\w{0,4}\d*\w?$/i.test(b.l)?'Bus '+city:b.l;
+  if(b.c==='fly')return b.l==='Flugzeug'?'Airbus A320':b.l;
+  const x=b.l.replace(/\s*\(.*$/,'');
+  return /^ICE/i.test(x)?'ICE Zug':/^(IC|EC)\b/i.test(x)?'Intercity Zug':/^S\s?\d/i.test(x)?'S-Bahn '+city:/^(Linie|Tram|Straßenbahn)/i.test(x)?(city==='Hannover'?'Stadtbahn ':'Straßenbahn ')+city:/^(RE|RB)/i.test(x)?'Regionalzug '+city:/^Zug$/i.test(x)?'Zug '+city:x;
+}
+async function wiki(q){
+  const p=new URLSearchParams({action:'query',format:'json',origin:'*',generator:'search',gsrnamespace:6,gsrlimit:30,gsrsearch:'filetype:bitmap '+q,prop:'imageinfo',iiprop:'url|size|mime|extmetadata',iiurlwidth:960,iiextmetadatafilter:'Artist|LicenseShortName|LicenseUrl'});
+  const r=await fetch('https://commons.wikimedia.org/w/api.php?'+p,{signal:AbortSignal.timeout?.(15e3)});if(!r.ok)throw Error(r.status);
+  const j=await r.json();if(j.error)throw Error(j.error.code);
+  return Object.values(j.query?.pages||{}).sort((a,b)=>a.index-b.index).flatMap(x=>{
+    const i=x.imageinfo?.[0],m=i?.extmetadata||{},v=i&&i.width/i.height;
+    if(!i||i.mime!=='image/jpeg'||i.width<1000||v<1.2||v>2.2||!okUrl(i.thumburl)||!m.LicenseShortName||/karte|\bmap\b|logo|plan\b|schild|diagram|fahrplan|modell/i.test(x.title))return[];
+    const by=new DOMParser().parseFromString(m.Artist?.value||'','text/html').body.textContent.replace(/\s+/g,' ').trim().slice(0,80);
+    return [{src:i.thumburl,th:i.thumburl.replace('/960px-','/330px-'),pg:i.descriptionurl,by,li:m.LicenseShortName.value,lu:(m.LicenseUrl?.value||'').replace(/^http:/,'https:')}]});
+}
+async function findWeb(b,q,bad){
+  const my=++webNo;web={id:b.id,q,list:[],msg:'Suche schöne Bilder …'};drawBook();
+  if(!q){web.msg='Schreib zuerst, wonach ich suchen soll.';return drawBook()}
+  try{
+    // zuerst Bilder, die bei Wikimedia als Qualitätsbild ausgezeichnet sind
+    const [a,c]=await Promise.all([wiki(q+' haswbstatement:P6731=Q63348069').catch(()=>[]),wiki(q)]);
+    if(my!==webNo)return;
+    web.list=[...a,...c].filter((x,i,l)=>l.findIndex(y=>y.src===x.src)===i).slice(0,9);
+    web.msg=web.list.length?(bad?'Dein Foto ist '+bad+', deshalb zeige ich ein Bild aus dem Internet. Dein Foto bleibt gespeichert. ':'')+'Das erste habe ich genommen. Tippe auf ein anderes, wenn es nicht passt.':'Dazu gibt es kein passendes Bild. Versuch es mit einem anderen Wort, zum Beispiel nur dem Ort.';
+    if(web.list.length){b.w=web.list[0];b.use='web';save('book',book)}
+  }catch{if(my!==webNo)return;web.msg=demo?'Die Bildersuche läuft nur auf deiner eigenen Webseite, nicht in dieser Vorschau.':'Die Bildersuche antwortet gerade nicht. Versuch es gleich noch mal.'}
+  drawBook();
+}
+function addEntry(){
+  const b={id:newId(),c:cat,l:{bhf:st.name,bus:'Bus',bahn:'Zug',fly:'Flugzeug'}[cat],d:'',s:cat==='bhf'||cat==='fly'?'':st.name,t:new Date().toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short'})};
+  book.unshift(b);save('book',book);return b;
+}
+// Prüft, ob man auf dem Foto genug erkennt: zu dunkel, zu hell, unscharf oder schief
+function badPic(im,c){
+  const W=640,H=Math.round(W*im.naturalHeight/im.naturalWidth),k=document.createElement('canvas');k.width=W;k.height=H;
+  const x=k.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);let sum=0;
+  for(let i=0;i<g.length;i++)sum+=g[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];
+  const mean=sum/g.length;if(mean<38)return'zu dunkel';if(mean>232)return'zu hell';
+  // Schärfe je Kachel: Es reicht, wenn das Motiv scharf ist, der Himmel darf glatt sein
+  const T=80,v=[],hist=new Float32Array(51);
+  for(let ty=1;ty+T<H;ty+=T)for(let tx=1;tx+T<W;tx+=T){let a=0,b=0;
+    for(let y=ty;y<ty+T;y++)for(let q=tx;q<tx+T;q++){const i=y*W+q,l=4*g[i]-g[i-1]-g[i+1]-g[i-W]-g[i+W];a+=l;b+=l*l;
+      const gx=g[i-W+1]+2*g[i+1]+g[i+W+1]-g[i-W-1]-2*g[i-1]-g[i+W-1],gy=g[i+W-1]+2*g[i+W]+g[i+W+1]-g[i-W-1]-2*g[i-W]-g[i-W+1],m=Math.hypot(gx,gy);
+      if(m>120){const w=Math.round(Math.atan(gy/gx)*180/Math.PI);if(Math.abs(w)<=25)hist[w+25]+=m}}
+    v.push(b/T/T-(a/T/T)**2)}
+  v.sort((a,b)=>b-a);if((v[1]??v[0]??999)<90)return'unscharf';
+  // Schief: Masten und Hauskanten stehen alle in dieselbe Richtung geneigt
+  if(c!=='fly'){const s=w=>hist[w+24]+hist[w+25]+hist[w+26],mid=Array.from({length:49},(_,i)=>s(i-24)).sort((a,b)=>a-b)[24];let p=0;for(let w=-24;w<=24;w++)if(s(w)>s(p))p=w;
+    if(Math.abs(p)>=4&&Math.abs(p)<=20&&s(p)>s(0)*1.6&&s(p)>mid*1.85)return'schief'}
+  return'';
+}
+// Foto verkleinern, damit der Speicher reicht (Standortdaten im Bild fallen dabei weg)
+async function shrink(f,cat){
+  const u=URL.createObjectURL(f),im=new Image();
+  try{im.src=u;await im.decode();const k=Math.min(1,1600/Math.max(im.naturalWidth,im.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(im.naturalWidth*k);c.height=Math.round(im.naturalHeight*k);
+    c.getContext('2d').drawImage(im,0,0,c.width,c.height);const o=await new Promise(z=>c.toBlob(z,'image/jpeg',.85));return {a:await o.arrayBuffer(),bad:badPic(im,cat)}}
+  finally{URL.revokeObjectURL(u)}
+}
+$('file').onchange=async()=>{
+  const f=$('file').files[0],id=fileFor;$('file').value='';if(!f)return;bMsg('Speichere dein Foto …');
+  let a,bad;try{({a,bad}=await shrink(f,cat))}catch{return bMsg('Dieses Bild kann ich nicht öffnen. Nimm bitte ein JPG oder PNG.')}
+  const b=id?book.find(x=>x.id===id):addEntry();if(!b)return bMsg('');
+  try{await fotos(true,o=>o.put(a,b.id));navigator.storage?.persist?.();if(urls.has(b.id))URL.revokeObjectURL(urls.get(b.id));urls.delete(b.id);b.ph=1;b.use='own';save('book',book);bMsg('Gespeichert.')}
+  catch{if(!id)book=book.filter(x=>x!==b);save('book',book);bMsg('Das Foto konnte nicht gespeichert werden. Vielleicht ist der Speicher voll oder du bist im privaten Modus.')}
+  drawBook();if(bad&&b.ph){bMsg('Dein Foto ist '+bad+'. Hier kommt ein besseres Bild aus dem Internet.');findWeb(b,guess(b),bad)}
+};
+const choose=id=>{fileFor=id;$('file').click()};
+$('bNew').onclick=()=>choose('');
+$('bWeb').onclick=()=>{bMsg('');const b=addEntry();findWeb(b,guess(b))};
+$('bBack').onclick=()=>{setView('list');scrollTo(0,0)};
+$('cats').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;cat=b.dataset.c;save('cat',cat);web=null;webNo++;bMsg('');drawBook();$('cats').querySelector('[aria-pressed=true]').focus()};
+$('log').onchange=e=>{const k=e.target.dataset.k,b=k&&book.find(x=>x.id===e.target.closest('li').dataset.id);if(b){b[k]=e.target.value.trim();save('book',book)}};
+$('log').onkeydown=e=>{if(e.key!=='Enter')return;if(e.target.id==='wq')$('log').querySelector('[data-a=find]').click();else if(e.target.dataset.k)e.target.blur()};
+$('log').onclick=e=>{
+  const li=e.target.closest('li'),b=li&&book.find(x=>x.id===li.dataset.id);if(!b)return;
+  const t=e.target.closest('[data-w]');if(t){b.w=web.list[t.dataset.w];b.use='web';save('book',book);return drawBook()}
+  const a=e.target.closest('[data-a]')?.dataset.a;
+  if(a==='web')findWeb(b,guess(b));
+  if(a==='find')findWeb(b,$('wq').value.trim());
+  if(a==='done'){web=null;webNo++;drawBook()}
+  if(a==='swap'){b.use=b.use==='own'?'web':'own';save('book',book);drawBook()}
+  if(a==='own')choose(b.id);
+  if(a==='del'&&confirm('„'+b.l+'“ aus dem Fotobuch löschen?')){book=book.filter(x=>x!==b);save('book',book);if(web?.id===b.id)web=null;if(b.ph)fotos(true,o=>o.delete(b.id)).catch(()=>{});drawBook()}
+};
 
 // Bedienung
 let held=0,timer=0;
@@ -384,9 +524,8 @@ $('more').onclick=()=>fetchRows(true);
 $('fav').onclick=()=>{favs=favs.some(x=>x.id===st.id)?favs.filter(x=>x.id!==st.id):[...favs,st];save('favs',favs);head()};
 $('favs').onclick=e=>{const b=e.target.closest('[data-f]');if(b)demo?(startDemo(DEMOS[b.dataset.f]),remember()):setStation(favs[b.dataset.f])};
 $('list').onclick=e=>{const b=e.target.closest('[data-i]');if(!b)return;const r=shown[b.dataset.i];
-  book.unshift({l:lbl(r)+(r.nr?' ('+r.nr+')':''),d:arr?'aus '+r.from:'nach '+r.to,s:st.name,t:new Date(now()).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short',timeZone:st.tz})});
+  book.unshift({id:newId(),c:catOf(r.mode),l:lbl(r)+(r.nr?' ('+r.nr+')':''),d:arr?'aus '+r.from:'nach '+r.to,s:st.name,t:new Date(now()).toLocaleString('de-DE',{dateStyle:'medium',timeStyle:'short',timeZone:st.tz})});
   save('book',book);drawBook();b.textContent='Notiert'};
-$('log').onclick=e=>{const b=e.target.closest('[data-b]');if(b){book.splice(+b.dataset.b,1);save('book',book);drawBook()}};
 let sT=0,sN=0,found=[];
 $('q').oninput=()=>{clearTimeout(sT);const q=$('q').value.trim(),my=++sN;if(q.length<2){if(q)$('hits').hidden=true;else showRecent();return}
   sT=setTimeout(async()=>{
@@ -429,10 +568,10 @@ function decode(p){
 function toStation(){cam={x:mx(st.lon),y:my(st.lat),z:13};sel='';pick=null;follow=false}
 function setView(v){
   view=v;save('view',v);const m=v==='map';
-  const nr=v==='near',l=!m&&!nr;$('vList').setAttribute('aria-pressed',l);$('vMap').setAttribute('aria-pressed',m);$('vNear').setAttribute('aria-pressed',nr);$('nearBox').hidden=!nr;
+  const nr=v==='near',bk=v==='book',l=!m&&!nr&&!bk;document.body.classList.toggle('bk',bk);$('book').hidden=!bk;$('vList').setAttribute('aria-pressed',l);$('vMap').setAttribute('aria-pressed',m);$('vNear').setAttribute('aria-pressed',nr);$('nearBox').hidden=!nr;
   $('mapBox').hidden=!m;document.querySelector('main').hidden=!l;document.querySelector('.when').hidden=!l;$('next').hidden=!l;
   if(m){size();moved(0);info()}else{clearTimeout(mapT);mapCtl?.abort();stopCtl?.abort();poiCtl?.abort()}
-  if(nr){drawNear();if(geoOn)startGeo()}else if(l)pauseGeo();else if(geoOn)startGeo();
+  if(nr){drawNear();if(geoOn)startGeo()}else if(l||bk)pauseGeo();else if(geoOn)startGeo();
 }
 function size(){const d=devicePixelRatio||1;cv.width=box.clientWidth*d;cv.height=box.clientHeight*d;g2.setTransform(d,0,0,d,0,0)}
 function moved(wait=600){
@@ -803,7 +942,7 @@ $('info').onclick=e=>{
 const menu=$('menu');
 $('mb').onclick=()=>menu.showModal();$('mx').onclick=()=>menu.close();
 menu.onclick=e=>{const b=e.target.closest('[data-go]');
-  if(b){menu.close();if(b.dataset.go==='book')$('book').scrollIntoView();else{setView(b.dataset.go);if(b.dataset.go==='near')startGeo();scrollTo(0,0)}}
+  if(b){menu.close();setView(b.dataset.go);if(b.dataset.go==='near')startGeo();scrollTo(0,0)}
   else if(e.target===menu&&e.clientX>menu.getBoundingClientRect().right)menu.close()};
 $('vList').onclick=()=>setView('list');$('vMap').onclick=()=>setView('map');$('vNear').onclick=()=>{setView('near');startGeo()};
 addEventListener('resize',()=>view==='map'&&(size(),moved()));
