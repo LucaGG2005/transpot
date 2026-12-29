@@ -161,7 +161,7 @@ footer{padding:20px 0 40px;font-size:14px;color:var(--soft)}footer a{color:inher
 </style>
 <section id="book" hidden><div class="w"><h1>Fotobuch</h1><div id="cats" role="group" aria-label="Bereich"></div>
 <h2 id="catT"></h2><p id="bookT" class="hint"></p>
-<div class="add"><button id="bNew">Foto hinzufügen</button><button id="bWeb">Bild aus dem Internet</button></div><p id="bookMsg" class="hint" role="status"></p>
+<div class="add"><button id="bNew">Foto hinzufügen</button></div><p id="bookMsg" class="hint" role="status"></p>
 <input type="file" id="file" accept="image/*" hidden><ul id="log"></ul>
 <p class="hint" style="margin-top:22px">Deine Fotos bleiben nur in diesem Browser. Behalte die Originale in deiner Foto-App, denn beim Löschen der Browserdaten sind sie hier weg.</p>
 <div class="row2"><button id="bBack" class="quiet">Zurück zu den Abfahrten</button></div></div></section>
@@ -485,7 +485,6 @@ $('file').onchange=async()=>{
 };
 const choose=id=>{fileFor=id;$('file').click()};
 $('bNew').onclick=()=>choose('');
-$('bWeb').onclick=()=>{bMsg('');const b=addEntry();findWeb(b,guess(b))};
 $('bBack').onclick=()=>{setView('list');scrollTo(0,0)};
 $('cats').onclick=e=>{const b=e.target.closest('[data-c]');if(!b)return;cat=b.dataset.c;save('cat',cat);web=null;webNo++;bMsg('');drawBook();$('cats').querySelector('[aria-pressed=true]').focus()};
 $('log').onchange=e=>{const k=e.target.dataset.k,b=k&&book.find(x=>x.id===e.target.closest('li').dataset.id);if(b){b[k]=e.target.value.trim();save('book',book)}};
