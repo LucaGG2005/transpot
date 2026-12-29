@@ -97,7 +97,6 @@ h1{font-size:clamp(30px,8vw,46px);line-height:1.05;font-weight:700;flex:1;overfl
 h2{font-size:26px;line-height:1.1}
 #log{list-style:none;margin:12px 0 0;padding:0}
 #log li{display:flex;gap:12px;justify-content:space-between;align-items:center;border-top:1px solid var(--line);padding:8px 0}
-#log button{border:0;background:none;text-decoration:underline;font-size:14px}
 footer{padding:20px 0 40px;font-size:14px;color:var(--soft)}footer a{color:inherit}
 </style>
 <style>
@@ -412,7 +411,7 @@ function drawBook(){
 }
 function webHtml(b){
   return `<div class="web"><label>Wonach suchen?<input id="wq" type="search" enterkeyhint="search" value="${esc(web.q)}" autocomplete="off"></label><div class="row2"><button data-a="find">Suchen</button><button data-a="done">Fertig</button></div><p role="status">${esc(web.msg)}</p>
-  ${web.list.length?`<div class="thumbs">${web.list.map((x,i)=>`<button data-w="${i}" aria-pressed="${b.use!=='own'&&b.w?.src===x.src}" aria-label="Bild ${i+1} nehmen"><img src="${esc(x.th)}" alt="" loading="lazy"></button>`).join('')}</div>`:''}</div>`;
+  ${web.list.length?`<div class="thumbs">${web.list.map((x,i)=>`<button data-w="${i}" aria-pressed="${b.use!=='own'&&b.w?.src===x.src}" aria-label="Bild ${i+1} nehmen"><img src="${esc(x.th)}" alt="" onerror="this.onerror=null;this.src='${esc(x.src)}'"></button>`).join('')}</div>`:''}</div>`;
 }
 // Vorschlag, wonach gesucht wird: Linien-Nummern gibt es in vielen Städten, deshalb lieber Art und Stadt
 function guess(b){
